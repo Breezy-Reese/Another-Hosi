@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hospital Admin Dashboard</title>
+<style>
+body { font-family: Arial; background: #f5f5f5; margin:0; padding:0; }
+header { background: #007bff; color: white; padding: 20px; text-align: center; }
+.container { padding: 20px; max-width: 1200px; margin:auto; }
+input, button, select { padding: 6px; margin: 4px; }
+table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
+th { background: #007bff; color: white; }
+button { cursor: pointer; }
+</style>
+</head>
+<body>
+
+<header>
+<h1>Hospital Admin Dashboard</h1>
+</header>
+
+<div class="container">
+
+<!-- LOGIN -->
+<div id="loginDiv">
+<h2>Login</h2>
+<input type="email" id="email" placeholder="Email" />
+<input type="password" id="password" placeholder="Password" />
+<button onclick="login()">Login</button>
+</div>
+
+<!-- DASHBOARD -->
+<div id="dashboard" style="display:none;">
+
+<button onclick="logout()">Logout</button>
+
+<h2>Users</h2>
+<button onclick="showUserForm()">Add User</button>
+<div id="userFormDiv" style="display:none;">
+<input type="text" id="newUsername" placeholder="Username" />
+<input type="email" id="newEmail" placeholder="Email" />
+<input type="password" id="newPassword" placeholder="Password" />
+<select id="newRole">
+    <option value="admin">Admin</option>
+    <option value="doctor">Doctor</option>
+    <option value="nurse">Nurse</option>
+    <option value="staff">Staff</option>
+</select>
+<button onclick="createUser()">Save User</button>
+<button onclick="hideUserForm()">Cancel</button>
+</div>
+<table id="usersTable">
+<thead><tr><th>ID</th><th>Username</th><th>Email</th><th>Role</th><th>Actions</th></tr></thead>
+<tbody></tbody>
+</table>
+
+<h2>Patients</h2>
+<button onclick="showPatientForm()">Add Patient</button>
+<div id="patientFormDiv" style="display:none;">
+<input type="text" id="patientName" placeholder="Name" />
+<input type="email" id="patientEmail" placeholder="Email" />
+<input type="text" id="patientPhone" placeholder="Phone" />
+<input type="number" id="patientAge" placeholder="Age" />
+<input type="text" id="patientAilment" placeholder="Ailment" />
+<select id="patientDoctor"></select>
+<button onclick="createPatient()">Save Patient</button>
+<button onclick="hidePatientForm()">Cancel</button>
+</div>
+<table id="patientsTable">
+<thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Phone</th><th>Age</th><th>Ailment</th><th>Doctor</th><th>Actions</th></tr></thead>
+<tbody></tbody>
+</table>
+
+</div>
+</div>
+
+<script>
+let token = '';
+let usersList = [];
+
+// ===================== LOGIN =====================
+async function login() {
+    const email = document.getElementById('email').value;
+    const password = document.getElementById('password').value;
+    if(!email || !password){ alert('Fill all fields'); return; }
+
+    const res = await fetch('http://localhost:4000/login',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({email,password})
+    });
+    const data = await res.json();
+    if(res.ok){
+        token = data.token;
+        document.getElementById('loginDiv').style.display='none';
+        document.getElementById('dashboard').style.display='block';
+        await loadUsers();
+        await loadPatients();
+        alert('Login successful!');
+    } else alert(data.message);
+}
+
+function logout() {
+    token = '';
+    document.getElementById('dashboard').style.display='none';
+    document.getElementById('loginDiv').style.display='block';
+}
+
+// ===================== USERS =====================
+function showUserForm(){ document.getElementById('userFormDiv').style.display='block'; }
+function hideUserForm(){ document.getElementById('userFormDiv').style.display='none'; }
+
+async function loadUsers(){
+    const res = await fetch('http://localhost:4000/admin/users',{
+        headers:{'Authorization':'Bearer '+token}
+    });
+    usersList = await res.json();
+    const tbody = document.querySelector('#usersTable tbody');
+    tbody.innerHTML = '';
+    usersList.forEach(u=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${u.id}</td>
+                        <td>${u.username}</td>
+                        <td>${u.email}</td>
+                        <td>${u.role}</td>
+                        <td>
+                            <button onclick="deleteUser(${u.id})">Delete</button>
+                        </td>`;
+        tbody.appendChild(tr);
+    });
+    populateDoctorDropdown();
+}
+
+async function createUser(){
+    const username = document.getElementById('newUsername').value;
+    const email = document.getElementById('newEmail').value;
+    const password = document.getElementById('newPassword').value;
+    const role = document.getElementById('newRole').value;
+    if(!username || !email || !password){ alert('Fill all user fields'); return; }
+
+    const res = await fetch('http://localhost:4000/admin/create-user',{
+        method:'POST',
+        headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},
+        body: JSON.stringify({username,email,password,role})
+    });
+    const data = await res.json();
+    if(res.ok){ hideUserForm(); await loadUsers(); alert('User created!'); }
+    else alert(data.message);
+}
+
+async function deleteUser(id){
+    if(!confirm('Delete this user?')) return;
+    const res = await fetch(`http://localhost:4000/admin/delete-user/${id}`,{
+        method:'DELETE',
+        headers:{'Authorization':'Bearer '+token}
+    });
+    if(res.ok){ await loadUsers(); alert('User deleted!'); }
+}
+
+// ===================== PATIENTS =====================
+function showPatientForm(){ document.getElementById('patientFormDiv').style.display='block'; }
+function hidePatientForm(){ document.getElementById('patientFormDiv').style.display='none'; }
+
+function populateDoctorDropdown(){
+    const select = document.getElementById('patientDoctor');
+    select.innerHTML='';
+    usersList.filter(u=>u.role==='doctor').forEach(d=>{
+        const opt = document.createElement('option');
+        opt.value=d.id;
+        opt.textContent=`${d.username} (${d.email})`;
+        select.appendChild(opt);
+    });
+}
+
+async function loadPatients(){
+    const res = await fetch('http://localhost:4000/admin/patients',{
+        headers:{'Authorization':'Bearer '+token}
+    });
+    const patients = await res.json();
+    const tbody = document.querySelector('#patientsTable tbody');
+    tbody.innerHTML='';
+    patients.forEach(p=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML=`<td>${p.id}</td>
+                      <td>${p.name}</td>
+                      <td>${p.email}</td>
+                      <td>${p.phone}</td>
+                      <td>${p.age}</td>
+                      <td>${p.ailment}</td>
+                      <td>${p.doctor_name || ''}</td>
+                      <td>
+                          <button onclick="deletePatient(${p.id})">Delete</button>
+                      </td>`;
+        tbody.appendChild(tr);
+    });
+}
+
+async function createPatient(){
+    const name = document.getElementById('patientName').value;
+    const email = document.getElementById('patientEmail').value;
+    const phone = document.getElementById('patientPhone').value;
+    const age = document.getElementById('patientAge').value;
+    const ailment = document.getElementById('patientAilment').value;
+    const doctor_assigned = document.getElementById('patientDoctor').value;
+    if(!name || !email || !phone || !age || !ailment){ alert('Fill all patient fields'); return; }
+
+    const res = await fetch('http://localhost:4000/admin/add-patient',{
+        method:'POST',
+        headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},
+        body: JSON.stringify({name,email,phone,age,ailment,doctor_assigned})
+    });
+    const data = await res.json();
+    if(res.ok){ hidePatientForm(); await loadPatients(); alert('Patient added!'); }
+    else alert(data.message);
+}
+
+async function deletePatient(id){
+    if(!confirm('Delete this patient?')) return;
+    const res = await fetch(`http://localhost:4000/admin/delete-patient/${id}`,{
+        method:'DELETE',
+        headers:{'Authorization':'Bearer '+token}
+    });
+    if(res.ok){ await loadPatients(); alert('Patient deleted!'); }
+}
+</script>
+
+</body>
+</html>

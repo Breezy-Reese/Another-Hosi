@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hospital Admin Dashboard</title>
+<style>
+    body { font-family: Arial, sans-serif; margin: 0; padding: 0; background: #f5f5f5; }
+    header { background: #007bff; color: white; padding: 20px; text-align: center; }
+    .container { padding: 20px; }
+    input, select, button { padding: 6px; margin: 4px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+    th, td { padding: 10px; border: 1px solid #ccc; text-align: left; }
+    th { background: #007bff; color: white; }
+    .section { margin-top: 40px; }
+</style>
+</head>
+<body>
+
+<header>
+    <h1>Hospital Admin Dashboard</h1>
+</header>
+
+<div class="container">
+    <h2>Login</h2>
+    <input type="email" id="email" placeholder="Email" />
+    <input type="password" id="password" placeholder="Password" />
+    <button onclick="login()">Login</button>
+
+    <div id="dashboard" style="display:none;">
+        <!-- Users Section -->
+        <div class="section">
+            <h2>Users</h2>
+            <h4>Add User</h4>
+            <input placeholder="Username" id="newUserName">
+            <input placeholder="Email" id="newUserEmail">
+            <input placeholder="Password" id="newUserPass" type="password">
+            <select id="newUserRole">
+                <option value="doctor">Doctor</option>
+                <option value="nurse">Nurse</option>
+                <option value="staff">Staff</option>
+            </select>
+            <button onclick="addUser()">Add User</button>
+
+            <table id="usersTable">
+                <thead>
+                    <tr><th>ID</th><th>Username</th><th>Email</th><th>Role</th><th>Actions</th></tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+
+        <!-- Patients Section -->
+        <div class="section">
+            <h2>Patients</h2>
+            <h4>Add Patient</h4>
+            <input placeholder="Name" id="newPatientName">
+            <input placeholder="Email" id="newPatientEmail">
+            <input placeholder="Phone" id="newPatientPhone">
+            <input placeholder="Age" type="number" id="newPatientAge">
+            <input placeholder="Ailment" id="newPatientAilment">
+            <input placeholder="Doctor ID" type="number" id="newPatientDoctor">
+            <button onclick="addPatient()">Add Patient</button>
+
+            <table id="patientsTable">
+                <thead>
+                    <tr><th>ID</th><th>Name</th><th>Email</th><th>Phone</th><th>Age</th><th>Ailment</th><th>Doctor ID</th><th>Actions</th></tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+let token = '';
+
+async function login() {
+    const email = document.getElementById('email').value;
+    const password = document.getElementById('password').value;
+
+    const res = await fetch('http://localhost:4000/login', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({email, password})
+    });
+    const data = await res.json();
+    if(res.ok) {
+        token = data.token;
+        document.getElementById('dashboard').style.display = 'block';
+        loadUsers();
+        loadPatients();
+        alert('Login successful!');
+    } else {
+        alert(data.message || 'Login failed');
+    }
+}
+
+// =====================
+// Users Functions
+// =====================
+async function loadUsers() {
+    const res = await fetch('http://localhost:4000/admin/users', {
+        headers: { 'Authorization': 'Bearer ' + token }
+    });
+    const users = await res.json();
+    const tbody = document.querySelector('#usersTable tbody');
+    tbody.innerHTML = '';
+    users.forEach(u => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td>${u.id}</td>
+            <td contenteditable="true" data-field="username">${u.username}</td>
+            <td contenteditable="true" data-field="email">${u.email}</td>
+            <td>
+                <select onchange="updateUserRole(${u.id}, this.value)">
+                    <option ${u.role==='admin'?'selected':''} value="admin">Admin</option>
+                    <option ${u.role==='doctor'?'selected':''} value="doctor">Doctor</option>
+                    <option ${u.role==='nurse'?'selected':''} value="nurse">Nurse</option>
+                    <option ${u.role==='staff'?'selected':''} value="staff">Staff</option>
+                </select>
+            </td>
+            <td>
+                <button onclick="deleteUser(${u.id})">Delete</button>
+            </td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+async function addUser() {
+    const username = document.getElementById('newUserName').value;
+    const email = document.getElementById('newUserEmail').value;
+    const password = document.getElementById('newUserPass').value;
+    const role = document.getElementById('newUserRole').value;
+
+    const res = await fetch('http://localhost:4000/admin/create-user', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json', 'Authorization':'Bearer ' + token},
+        body: JSON.stringify({username,email,password,role})
+    });
+    const data = await res.json();
+    if(res.ok){ loadUsers(); alert('User added!'); }
+    else alert(data.message);
+}
+
+async function updateUserRole(id, role){
+    const res = await fetch(`http://localhost:4000/admin/update-user/${id}`, {
+        method: 'PUT',
+        headers:{'Content-Type':'application/json','Authorization':'Bearer ' + token},
+        body: JSON.stringify({role})
+    });
+    if(res.ok) loadUsers();
+}
+
+async function deleteUser(id){
+    const res = await fetch(`http://localhost:4000/admin/delete-user/${id}`,{
+        method:'DELETE',
+        headers:{'Authorization':'Bearer ' + token}
+    });
+    if(res.ok) loadUsers();
+}
+
+// =====================
+// Patients Functions
+// =====================
+async function loadPatients(){
+    const res = await fetch('http://localhost:4000/admin/patients',{
+        headers:{'Authorization':'Bearer ' + token}
+    });
+    const patients = await res.json();
+    const tbody = document.querySelector('#patientsTable tbody');
+    tbody.innerHTML = '';
+    patients.forEach(p=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td>${p.id}</td>
+            <td contenteditable="true" data-field="name">${p.name}</td>
+            <td contenteditable="true" data-field="email">${p.email}</td>
+            <td contenteditable="true" data-field="phone">${p.phone}</td>
+            <td contenteditable="true" data-field="age">${p.age}</td>
+            <td contenteditable="true" data-field="ailment">${p.ailment}</td>
+            <td contenteditable="true" data-field="doctor_assigned">${p.doctor_assigned || ''}</td>
+            <td>
+                <button onclick="deletePatient(${p.id})">Delete</button>
+            </td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+async function addPatient(){
+    const name = document.getElementById('newPatientName').value;
+    const email = document.getElementById('newPatientEmail').value;
+    const phone = document.getElementById('newPatientPhone').value;
+    const age = document.getElementById('newPatientAge').value;
+    const ailment = document.getElementById('newPatientAilment').value;
+    const doctor_assigned = document.getElementById('newPatientDoctor').value;
+
+    const res = await fetch('http://localhost:4000/admin/add-patient',{
+        method:'POST',
+        headers:{'Content-Type':'application/json','Authorization':'Bearer ' + token},
+        body:JSON.stringify({name,email,phone,age,ailment,doctor_assigned})
+    });
+    const data = await res.json();
+    if(res.ok){ loadPatients(); alert('Patient added!'); }
+    else alert(data.message);
+}
+
+async function deletePatient(id){
+    const res = await fetch(`http://localhost:4000/admin/delete-patient/${id}`,{
+        method:'DELETE',
+        headers:{'Authorization':'Bearer ' + token}
+    });
+    if(res.ok) loadPatients();
+}
+</script>
+
+</body>
+</html>
